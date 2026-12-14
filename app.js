@@ -22,9 +22,9 @@ const pct=c=>Math.min(100,Math.round(100*(c.confirmed_quantity||0)/(c.target_qua
 function offlineBar(){$('#offline').hidden=navigator.onLine}addEventListener('online',()=>{offlineBar();route()});addEventListener('offline',()=>{offlineBar();route()});offlineBar();
 const camps=()=>q('camps',s=>s.from('group_campaigns').select('*').neq('status','Cancelled').order('closing_date'));
 const prods=()=>q('prods',s=>s.from('products').select('*').eq('is_active',true).order('created_at',{ascending:false}));
-const cCard=c=>`<div class="card" data-c="${c.id}"><img src="${img(c.images)}" alt="" loading="lazy" ${OE}><b>${esc(c.title)}</b><div class="price">${usd(c.final_price_usd)} <small>landed</small></div>
+const cCard=c=>`<div class="card" data-c="${c.id}"><img src="${img(c.images)}" alt="" loading="lazy" ${OE}><b>${esc(c.title)}</b><small>${esc(JSON.stringify(c.images))}</small><div class="price">${usd(c.final_price_usd)} <small>landed</small></div>
 <div class="bar"><i style="width:${pct(c)}%"></i></div><small>${c.confirmed_quantity||0}/${c.target_quantity} paid · ${esc(c.status)}<br>Closes ${day(c.closing_date)}</small></div>`;
-const pCard=p=>`<div class="card" data-p="${p.id}"><img src="${img(p.images)}" alt="" loading="lazy" ${OE}><b>${esc(p.name)}</b><div class="price">${usd(p.final_price_usd)}</div>
+const pCard=p=>`<div class="card" data-p="${p.id}"><img src="${img(p.images)}" alt="" loading="lazy" ${OE}><b>${esc(p.name)}</b><small>${esc(JSON.stringify(p.images))}</small><div class="price">${usd(p.final_price_usd)}</div>
 <span class="badge stock">READY STOCK IN HARARE</span><br><small>${p.stock_quantity>0?p.stock_quantity+' in stock':'Out of stock'}</small></div>`;
 const web=(l='VISIT OUR WEBSITE')=>`<a class="btn" target="_blank" rel="noopener" href="${CONFIG.WEBSITE_URL}">${l}</a>`;
 let ordTab='all';
@@ -174,9 +174,9 @@ $('#daisyFab').onclick=()=>{$('#chat').hidden=false;if(!$('#msgs').children.leng
 $('#chatClose').onclick=()=>$('#chat').hidden=true;$('#waLink').href=CONFIG.WHATSAPP;
 $('#chatForm').onsubmit=async e=>{e.preventDefault();const t=$('#chatIn').value.trim();if(!t)return;$('#chatIn').value='';add('u',t);
  if(!navigator.onLine)return add('b','You are offline. Please reconnect, or use WhatsApp.');
- try{if(CONFIG.AI_URL){const s=(await sb.auth.getSession()).data.session;
-   const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:'Bearer '+(s?.access_token||CONFIG.SUPABASE_ANON_KEY)},body:JSON.stringify({message:t,messages:[{role:'user',content:t}]})});
+ try{if(CONFIG.AI_URL){
+   const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool:'ideas',message:t,messages:[{role:'user',content:t}]})});
    if(r.ok){const j=await r.json();const x=j.reply||j.message||j.content;if(x)return add('b',x)}}
-  addH('b',await local(t))}catch(err){console.error(err);add('b','Sorry, something went wrong. Please use WhatsApp for help.')}};
+  addH('b',await local(t))}catch(err){console.error(err);addH('b',await local(t))}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 route();
