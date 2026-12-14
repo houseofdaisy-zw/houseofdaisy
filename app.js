@@ -13,10 +13,10 @@ async function q(key,build,cache=true){
   catch(e){const c=localStorage.getItem('d:'+key);if(c){const j=JSON.parse(c);stale=true;staleAt=j.t;return j.d}console.error(e);return []}}
 const staleBar=()=>stale?`<p class="badge warn">Offline – saved data from ${new Date(staleAt).toLocaleString()}. Prices, stock and statuses may be out of date.</p>`:'';
 const user=async()=>(await sb.auth.getSession()).data.session?.user||null;
-const PH='icons/logo.png';
+const PH='logo.png';
 const src=p=>{if(!p)return PH;if(/^(https?:|data:|\/)/.test(p))return p;try{return sb.storage.from(CONFIG.IMAGE_BUCKET).getPublicUrl(p).data.publicUrl}catch{return PH}};
 const img=a=>esc(src((a||[])[0]));
-const OE='onerror="this.onerror=null;this.src=\'icons/logo.png\'"';
+const OE='onerror="this.onerror=null;this.src=\'logo.png\'"';
 const pct=c=>Math.min(100,Math.round(100*(c.confirmed_quantity||0)/(c.target_quantity||1)));
 function offlineBar(){$('#offline').hidden=navigator.onLine}addEventListener('online',()=>{offlineBar();route()});addEventListener('offline',()=>{offlineBar();route()});offlineBar();
 const camps=()=>q('camps',s=>s.from('group_campaigns').select('*').neq('status','Cancelled').order('closing_date'));
@@ -91,9 +91,20 @@ async support(){const u=await user();v.innerHTML=`<h2>Customer Support</h2><a cl
  $('#mf').onsubmit=async e=>{e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const r=await sb.from('support_messages').insert({...f,user_id:u?.id||null,source:'app'});$('#msg').textContent=r.error?r.error.message:'Message sent.'}},
 async hub(){const u=await user();const items=[['Explore Business Ideas','ideas'],['Market Analysis','market'],['Create a Business Plan','plan'],['Startup Budget Planner','budget'],['Product Opportunities','products'],['Marketing Assistant','marketing']];
  const saved=u?await q('bp',s=>s.from('business_projects').select('*').eq('user_id',u.id).order('updated_at',{ascending:false})):[];
- v.innerHTML=`<h2>Daisy Business Hub</h2><small>Your Ideas. Your Business. Our Support.</small><div class="grid">${items.map(i=>`<div class="card hubc" data-h="${i[1]}"><b>${i[0]}</b><small><br>${i[1]==='budget'?'Available now':'AI – activating soon'}</small></div>`).join('')}</div><div id="hubp"></div>
+ v.innerHTML=`<h2>Daisy Business Hub</h2><small>Your Ideas. Your Business. Our Support.</small><div class="grid">${items.map(i=>`<div class="card hubc" data-h="${i[1]}"><b>${i[0]}</b><small><br>${i[1]==='budget'?'Available now':'AI assistant'}</small></div>`).join('')}</div><div id="hubp"></div>
  <a class="btn alt" href="#source">Source products via Source for Me</a><h3>Saved projects</h3>${saved.map(s=>`<div class="card"><b>${esc(s.title)}</b><br><small>${esc(s.tool)} · ${day(s.updated_at)}</small><pre style="white-space:pre-wrap">${esc(s.report||'')}</pre></div>`).join('')||'<p>No saved projects.</p>'}`;
- v.querySelectorAll('.hubc').forEach(c=>c.onclick=()=>{const p=$('#hubp');if(c.dataset.h!=='budget'){p.innerHTML='<p class="badge warn">This AI tool is being activated soon.</p>';return}
+ v.querySelectorAll('.hubc').forEach(c=>c.onclick=()=>{const p=$('#hubp');
+  if(c.dataset.h!=='budget'){const name=c.querySelector('b').textContent,tool=c.dataset.h;
+   p.innerHTML=`<h3>${esc(name)}</h3><textarea id="hq" placeholder="Describe your idea, budget and goals"></textarea><button class="btn" id="hg">Ask Daisy AI</button><div id="ho" class="card" style="white-space:pre-wrap"></div><button class="btn alt" id="hs" hidden>Save to my projects</button><p id="hm"></p><small>AI suggestions are estimates, not financial advice.</small>`;
+   let out='';
+   $('#hg').onclick=async()=>{const t=$('#hq').value.trim();if(!t)return;$('#ho').textContent='Thinking...';$('#hs').hidden=true;
+    if(!CONFIG.AI_URL){$('#ho').textContent='AI is not set up yet.';return}
+    try{const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool,messages:[{role:'user',content:t}]})});
+     const j=await r.json();out=j.reply||'';$('#ho').textContent=out||'No answer right now. Please try again.';$('#hs').hidden=!out}
+    catch(err){$('#ho').textContent='AI is unavailable right now. Please try again later.'}};
+   $('#hs').onclick=async()=>{if(!u)return location.hash='account';
+    const r=await sb.from('business_projects').insert({user_id:u.id,title:name+': '+$('#hq').value.slice(0,40),tool,brief:$('#hq').value,budget:{},report:out});
+    $('#hm').textContent=r.error?r.error.message:'Saved.'};return}
   const F=['Initial stock','Product sourcing','Shipping','Rent','Equipment','Marketing','Packaging','Other expenses'];
   p.innerHTML='<h3>Startup Budget Planner</h3><input id="bn" placeholder="Project name">'+F.map(f=>`<label>${f} (USD)<input class="bf" type="number" min="0" value="0"></label>`).join('')+'<div class="card"><b>Estimated startup capital: <span id="bt">$0.00</span></b></div><small>Your own estimate – not financial advice.</small><button class="btn" id="bs">Save project</button><button class="btn alt" id="bp">Export as PDF</button><p id="bm"></p>';
   const vals=()=>[...p.querySelectorAll('.bf')].map(x=>+x.value||0);const tot=()=>vals().reduce((a,b)=>a+b,0);
@@ -136,8 +147,6 @@ v.addEventListener('click',async e=>{const c=e.target.closest('[data-c]'),p=e.ta
   <p>${x.stock_quantity>0?x.stock_quantity+' available':'Out of stock'}${stale?' (saved data – may be out of date)':''}</p><p>${esc(x.description||'')}</p><ul>${specs(x.specifications)}</ul>
   ${x.stock_quantity>0?`<select id="sz">${opts(x.sizes)}</select><select id="co">${opts(x.colors)}</select><input id="qt" type="number" min="1" max="${x.stock_quantity}" value="1"><button class="btn" id="go">Order</button>`:''}<p id="jm"></p>`);
   if(x.stock_quantity>0)$('#go').onclick=()=>{const n=Math.min(x.stock_quantity,Math.max(1,+$('#qt').value||1));place({order_type:'local_stock',product_id:x.id,item_title:x.name,selected_size:$('#sz').value||null,selected_color:$('#co').value||null,quantity:n,unit_price_usd:x.final_price_usd,total_price_usd:+(x.final_price_usd*n).toFixed(2)},$('#jm'))}}});
-$('#daisyFab').onclick=()=>{$('#chat').hidden=false;if(!$('#msgs').children.length)add('b',"Welcome to House of Daisy! I'm Daisy, your AI shopping assistant. How can I help you?")};
-$('#chatClose').onclick=()=>$('#chat').hidden=true;$('#waLink').href=CONFIG.WHATSAPP;
 function addH(w,h){const d=document.createElement('div');d.className='m '+w;d.innerHTML=h;$('#msgs').append(d);$('#msgs').scrollTop=1e9}
 const add=(w,t)=>addH(w,esc(t));
 const lnk=(h,t)=>`<a href="${h}" onclick="document.getElementById('chat').hidden=true">${t}</a>`;
@@ -164,8 +173,8 @@ $('#daisyFab').onclick=()=>{$('#chat').hidden=false;if(!$('#msgs').children.leng
 $('#chatClose').onclick=()=>$('#chat').hidden=true;$('#waLink').href=CONFIG.WHATSAPP;
 $('#chatForm').onsubmit=async e=>{e.preventDefault();const t=$('#chatIn').value.trim();if(!t)return;$('#chatIn').value='';add('u',t);
  if(!navigator.onLine)return add('b','You are offline. Please reconnect, or use WhatsApp.');
- try{if(CONFIG.AI_ENDPOINT){const s=(await sb.auth.getSession()).data.session;
-   const r=await fetch(CONFIG.SUPABASE_URL+CONFIG.AI_ENDPOINT,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:'Bearer '+(s?.access_token||CONFIG.SUPABASE_ANON_KEY)},body:JSON.stringify({message:t,messages:[{role:'user',content:t}]})});
+ try{if(CONFIG.AI_URL){const s=(await sb.auth.getSession()).data.session;
+   const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:'Bearer '+(s?.access_token||CONFIG.SUPABASE_ANON_KEY)},body:JSON.stringify({message:t,messages:[{role:'user',content:t}]})});
    if(r.ok){const j=await r.json();const x=j.reply||j.message||j.content;if(x)return add('b',x)}}
   addH('b',await local(t))}catch(err){console.error(err);add('b','Sorry, something went wrong. Please use WhatsApp for help.')}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
