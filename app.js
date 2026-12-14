@@ -14,7 +14,8 @@ async function q(key,build,cache=true){
 const staleBar=()=>stale?`<p class="badge warn">Offline – saved data from ${new Date(staleAt).toLocaleString()}. Prices, stock and statuses may be out of date.</p>`:'';
 const user=async()=>(await sb.auth.getSession()).data.session?.user||null;
 const PH='logo.png';
-const src=p=>{if(!p)return PH;if(/^(https?:|data:|\/)/.test(p))return p;try{return sb.storage.from(CONFIG.IMAGE_BUCKET).getPublicUrl(p).data.publicUrl}catch{return PH}};
+const LOCAL=['harare-lamp-DWNj3Hrw.jpg','harare-carafe-DhF_IANX.jpg','campaign-tote--8rZP8u0.jpg','campaign-steamer-Drt20S35.jpg','campaign-lanterns-Bi8MqwIF.jpg','campaign-dinnerware-DhHmfgXO.jpg'];
+const src=p=>{const b=String(p||'').split('/').pop();if(LOCAL.includes(b))return 'images/'+b;if(!p)return PH;if(/^(https?:|data:)/.test(p))return p;if(p.startsWith('/'))return CONFIG.WEBSITE_URL+p;if(/^assets\//.test(p))return CONFIG.WEBSITE_URL+'/'+p;if(/^campaign-|^product-/.test(p)&&!p.includes('/'))return CONFIG.WEBSITE_URL+'/assets/'+p;try{return sb.storage.from(CONFIG.IMAGE_BUCKET).getPublicUrl(p).data.publicUrl}catch{return PH}};
 const img=a=>esc(src((a||[])[0]));
 const OE='onerror="this.onerror=null;this.src=\'logo.png\'"';
 const pct=c=>Math.min(100,Math.round(100*(c.confirmed_quantity||0)/(c.target_quantity||1)));
