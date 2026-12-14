@@ -14,6 +14,12 @@ async function q(key,build,cache=true){
 const staleBar=()=>stale?`<p class="badge warn">Offline – saved data from ${new Date(staleAt).toLocaleString()}. Prices, stock and statuses may be out of date.</p>`:'';
 const user=async()=>(await sb.auth.getSession()).data.session?.user||null;
 const PH='logo.png';
+const DEMO={
+ideas:t=>`Demo mode: live AI is busy, so this is built-in guidance.\n\nYour idea: "${t}"\n\n1. Define one clear customer (who, where, what problem).\n2. Start small: test with 5-10 units or one service before buying in bulk.\n3. Check local demand: ask 10 people, post on WhatsApp status, compare 3 competitor prices.\n4. Price = landed cost + shipping + 30-50% margin. Our Source for Me service can quote China prices.\n5. Plan 30 days: week 1 research, week 2 sample, week 3 sell, week 4 review.`,
+market:t=>`Demo mode: built-in guidance.\n\nFor "${t}":\n- List 3 direct competitors in Harare and note their prices.\n- Identify your buyers: age, income, where they shop.\n- Note seasonal peaks (festive, school, back-to-work).\n- Find a gap: price, quality, delivery or service.\n- Test demand with a small first order.`,
+plan:t=>`Demo mode: built-in guidance.\n\nBusiness plan outline for "${t}":\n1. Summary and goal\n2. Customers and problem\n3. Products and pricing\n4. Sourcing and shipping costs\n5. Marketing (WhatsApp, Facebook, Instagram)\n6. Startup budget (use the Startup Budget Planner)\n7. 90-day targets and review dates`,
+products:t=>`Demo mode: built-in guidance.\n\nFor "${t}", good product traits: small and light, steady demand, 40%+ margin after shipping, few returns. Test 2-3 products in small quantities first, and use Group Buying to lower the cost per unit.`,
+marketing:t=>`Demo mode: built-in guidance.\n\nMarketing ideas for "${t}":\n- Post clear photos with price and "ready stock" on WhatsApp status daily.\n- Share short videos showing the product in use.\n- Offer a small first-order discount or bundle.\n- Ask happy customers for photos and referrals.\n- Reply to messages within an hour.`};
 const LOCAL=['harare-lamp-DWNj3Hrw.jpg','harare-carafe-DhF_IANX.jpg','campaign-tote--8rZP8u0.jpg','campaign-steamer-Drt20S35.jpg','campaign-lanterns-Bi8MqwIF.jpg','campaign-dinnerware-DhHmfgXO.jpg'];
 const arr=a=>{if(typeof a==='string'){try{a=JSON.parse(a)}catch{a=a?[a]:[]}}return Array.isArray(a)?a:[]};
 const base=p=>String(p||'').split('?')[0].split('/').pop();
@@ -103,10 +109,13 @@ async hub(){const u=await user();const items=[['Explore Business Ideas','ideas']
    p.innerHTML=`<h3>${esc(name)}</h3><textarea id="hq" placeholder="Describe your idea, budget and goals"></textarea><button class="btn" id="hg">Ask Daisy AI</button><div id="ho" class="card" style="white-space:pre-wrap"></div><button class="btn alt" id="hs" hidden>Save to my projects</button><p id="hm"></p><small>AI suggestions are estimates, not financial advice.</small>`;
    let out='';
    $('#hg').onclick=async()=>{const t=$('#hq').value.trim();if(!t)return;$('#ho').textContent='Thinking...';$('#hs').hidden=true;
-    if(!CONFIG.AI_URL){$('#ho').textContent='AI is not set up yet.';return}
-    try{const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool,messages:[{role:'user',content:t}]})});
-     const j=await r.json();out=j.reply||'';$('#ho').textContent=out||('Error: '+(j.error||j.status||JSON.stringify(j)));$('#hs').hidden=!out}
-    catch(err){$('#ho').textContent='AI is unavailable: '+err.message}};
+    if(!CONFIG.AI_URL){out=(DEMO[tool]||DEMO.ideas)(t);$('#ho').textContent=out;$('#hs').hidden=false;return}
+    try{const ac=new AbortController();setTimeout(()=>ac.abort(),25000);
+     const r=await fetch(CONFIG.AI_URL,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({tool,messages:[{role:'user',content:t}]})});
+     const j=await r.json();out=j.reply||'';
+     if(out){$('#ho').textContent=out}else{out=(DEMO[tool]||DEMO.ideas)(t);$('#ho').textContent=out}
+     $('#hs').hidden=!out}
+    catch(err){out=(DEMO[tool]||DEMO.ideas)(t);$('#ho').textContent=out;$('#hs').hidden=false}};
    $('#hs').onclick=async()=>{if(!u)return location.hash='account';
     const r=await sb.from('business_projects').insert({user_id:u.id,title:name+': '+$('#hq').value.slice(0,40),tool,brief:$('#hq').value,budget:{},report:out});
     $('#hm').textContent=r.error?r.error.message:'Saved.'};return}
@@ -179,7 +188,8 @@ $('#chatClose').onclick=()=>$('#chat').hidden=true;$('#waLink').href=CONFIG.WHAT
 $('#chatForm').onsubmit=async e=>{e.preventDefault();const t=$('#chatIn').value.trim();if(!t)return;$('#chatIn').value='';add('u',t);
  if(!navigator.onLine)return add('b','You are offline. Please reconnect, or use WhatsApp.');
  try{if(CONFIG.AI_URL){
-   const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool:'ideas',message:t,messages:[{role:'user',content:t}]})});
+   const ac=new AbortController();setTimeout(()=>ac.abort(),12000);
+   const r=await fetch(CONFIG.AI_URL,{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({tool:'ideas',message:t,messages:[{role:'user',content:t}]})});
    if(r.ok){const j=await r.json();const x=j.reply||j.message||j.content;if(x)return add('b',x)}}
   addH('b',await local(t))}catch(err){console.error(err);addH('b',await local(t))}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
