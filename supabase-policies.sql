@@ -1,0 +1,3 @@
+-- Your website already defines RLS. Review only; do not run blindly.
+-- Confirm: customers can INSERT orders only with payment_status='Awaiting Cash Payment' and user_id=auth.uid(),
+-- cannot UPDATE payment_status, and cannot read admin_pricing_notes.
