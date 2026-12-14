@@ -15,16 +15,20 @@ const staleBar=()=>stale?`<p class="badge warn">Offline – saved data from ${ne
 const user=async()=>(await sb.auth.getSession()).data.session?.user||null;
 const PH='logo.png';
 const LOCAL=['harare-lamp-DWNj3Hrw.jpg','harare-carafe-DhF_IANX.jpg','campaign-tote--8rZP8u0.jpg','campaign-steamer-Drt20S35.jpg','campaign-lanterns-Bi8MqwIF.jpg','campaign-dinnerware-DhHmfgXO.jpg'];
-const src=p=>{const b=String(p||'').split('/').pop();if(LOCAL.includes(b))return 'images/'+b;if(!p)return PH;if(/^(https?:|data:)/.test(p))return p;if(p.startsWith('/'))return CONFIG.WEBSITE_URL+p;if(/^assets\//.test(p))return CONFIG.WEBSITE_URL+'/'+p;if(/^campaign-|^product-/.test(p)&&!p.includes('/'))return CONFIG.WEBSITE_URL+'/assets/'+p;try{return sb.storage.from(CONFIG.IMAGE_BUCKET).getPublicUrl(p).data.publicUrl}catch{return PH}};
-const img=a=>esc(src((a||[])[0]));
+const arr=a=>{if(typeof a==='string'){try{a=JSON.parse(a)}catch{a=a?[a]:[]}}return Array.isArray(a)?a:[]};
+const base=p=>String(p||'').split('?')[0].split('/').pop();
+const src=p=>{if(!p)return PH;const b=base(p);if(LOCAL.includes(b))return 'images/'+b;if(/^(https?:|data:)/.test(p))return p;if(p.startsWith('/'))return CONFIG.WEBSITE_URL+p;if(/^assets\//.test(p))return CONFIG.WEBSITE_URL+'/'+p;if(/^campaign-|^product-|^harare-/.test(p)&&!p.includes('/'))return CONFIG.WEBSITE_URL+'/assets/'+p;try{return sb.storage.from(CONFIG.IMAGE_BUCKET).getPublicUrl(p).data.publicUrl}catch{return PH}};
+const guess=x=>{const n=String((x.name||x.title||'')+' '+(x.category||'')).toLowerCase();const k=LOCAL.find(f=>{let w=f.split('-')[1];w=w.replace(/s$/,'').replace(/er$/,'');return n.includes(w)});return k?'images/'+k:null};
+const pics=x=>{const a=arr(x.images);const loc=a.find(i=>LOCAL.includes(base(i)));if(loc)return ['images/'+base(loc),...a.filter(i=>i!==loc).map(src)];const g=guess(x);if(g)return [g,...a.map(src)];return a.length?a.map(src):[PH]};
+const pic=x=>esc(pics(x)[0]);
 const OE='onerror="this.onerror=null;this.src=\'logo.png\'"';
 const pct=c=>Math.min(100,Math.round(100*(c.confirmed_quantity||0)/(c.target_quantity||1)));
 function offlineBar(){$('#offline').hidden=navigator.onLine}addEventListener('online',()=>{offlineBar();route()});addEventListener('offline',()=>{offlineBar();route()});offlineBar();
 const camps=()=>q('camps',s=>s.from('group_campaigns').select('*').neq('status','Cancelled').order('closing_date'));
 const prods=()=>q('prods',s=>s.from('products').select('*').eq('is_active',true).order('created_at',{ascending:false}));
-const cCard=c=>`<div class="card" data-c="${c.id}"><img src="${img(c.images)}" alt="" loading="lazy" ${OE}><b>${esc(c.title)}</b><div class="price">${usd(c.final_price_usd)} <small>landed</small></div>
+const cCard=c=>`<div class="card" data-c="${c.id}"><img src="${pic(c)}" alt="" loading="lazy" ${OE}><b>${esc(c.title)}</b><div class="price">${usd(c.final_price_usd)} <small>landed</small></div>
 <div class="bar"><i style="width:${pct(c)}%"></i></div><small>${c.confirmed_quantity||0}/${c.target_quantity} paid · ${esc(c.status)}<br>Closes ${day(c.closing_date)}</small></div>`;
-const pCard=p=>`<div class="card" data-p="${p.id}"><img src="${img(p.images)}" alt="" loading="lazy" ${OE}><b>${esc(p.name)}</b><div class="price">${usd(p.final_price_usd)}</div>
+const pCard=p=>`<div class="card" data-p="${p.id}"><img src="${pic(p)}" alt="" loading="lazy" ${OE}><b>${esc(p.name)}</b><div class="price">${usd(p.final_price_usd)}</div>
 <span class="badge stock">READY STOCK IN HARARE</span><br><small>${p.stock_quantity>0?p.stock_quantity+' in stock':'Out of stock'}</small></div>`;
 const web=(l='VISIT OUR WEBSITE')=>`<a class="btn" target="_blank" rel="noopener" href="${CONFIG.WEBSITE_URL}">${l}</a>`;
 let ordTab='all';
@@ -101,8 +105,8 @@ async hub(){const u=await user();const items=[['Explore Business Ideas','ideas']
    $('#hg').onclick=async()=>{const t=$('#hq').value.trim();if(!t)return;$('#ho').textContent='Thinking...';$('#hs').hidden=true;
     if(!CONFIG.AI_URL){$('#ho').textContent='AI is not set up yet.';return}
     try{const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool,messages:[{role:'user',content:t}]})});
-     const j=await r.json();out=j.reply||'';$('#ho').textContent=out||'No answer right now. Please try again.';$('#hs').hidden=!out}
-    catch(err){$('#ho').textContent='AI is unavailable right now. Please try again later.'}};
+     const j=await r.json();out=j.reply||'';$('#ho').textContent=out||('Error: '+(j.error||j.status||JSON.stringify(j)));$('#hs').hidden=!out}
+    catch(err){$('#ho').textContent='AI is unavailable: '+err.message}};
    $('#hs').onclick=async()=>{if(!u)return location.hash='account';
     const r=await sb.from('business_projects').insert({user_id:u.id,title:name+': '+$('#hq').value.slice(0,40),tool,brief:$('#hq').value,budget:{},report:out});
     $('#hm').textContent=r.error?r.error.message:'Saved.'};return}
@@ -131,7 +135,7 @@ async function route(){stale=false;const r=(location.hash||'#home').slice(1);con
  try{await (routes[r]||routes.home)()}catch(e){console.error(e);v.innerHTML='<p>Something went wrong. Please try again.</p>'}if(!['account','support'].includes(r))v.insertAdjacentHTML('beforeend',`<footer>${web('VISIT HOUSE OF DAISY WEBSITE')}${socials()}</footer>`);scrollTo(0,0)}
 addEventListener('hashchange',route);document.querySelectorAll('#tabs a').forEach(a=>a.onclick=()=>location.hash=a.dataset.r);
 const sheet=h=>{const s=$('#sheet');s.hidden=false;s.innerHTML='<button id="x" class="btn alt">← Back</button>'+h;$('#x').onclick=()=>s.hidden=true};
-const opts=a=>(a||[]).map(x=>`<option>${esc(x)}</option>`).join('');
+const opts=a=>arr(a).map(x=>`<option>${esc(x)}</option>`).join('');
 const specs=j=>j&&typeof j==='object'?Object.entries(j).map(([k,x])=>`<li>${esc(k)}: ${esc(typeof x==='object'?JSON.stringify(x):x)}</li>`).join(''):'';
 async function place(rowBase,msgEl){const u=await user();if(!u){msgEl.textContent='Please sign in under My Account first.';return}
  let row={...rowBase,user_id:u.id,payment_status:'Awaiting Cash Payment'};let r=await sb.from('orders').insert(row).select().single();
@@ -139,12 +143,12 @@ async function place(rowBase,msgEl){const u=await user();if(!u){msgEl.textConten
  msgEl.innerHTML=r.error?esc(r.error.message):`<span class="badge warn">AWAITING CASH PAYMENT</span><br>${esc(CONFIG.PAYMENT_NOTE)}<br><small>Order ${esc(r.data.order_number||'')}. Track it in My Orders.</small>`}
 v.addEventListener('click',async e=>{const c=e.target.closest('[data-c]'),p=e.target.closest('[data-p]');
  if(c){const x=(await camps()).find(k=>k.id===c.dataset.c);const open=x.status==='Active'&&(!x.closing_date||new Date(x.closing_date)>new Date());
-  sheet(`<h2>${esc(x.title)}</h2>${(x.images||[]).slice(0,3).map(i=>`<img src="${esc(src(i))}" ${OE} style="width:100%;border-radius:12px;margin:4px 0">`).join('')}<div class="price">${usd(x.final_price_usd)} final landed price (USD)</div>
+  sheet(`<h2>${esc(x.title)}</h2>${pics(x).slice(0,3).map(i=>`<img src="${esc(i)}" ${OE} style="width:100%;border-radius:12px;margin:4px 0">`).join('')}<div class="price">${usd(x.final_price_usd)} final landed price (USD)</div>
   <div class="bar"><i style="width:${pct(x)}%"></i></div><small>${x.confirmed_quantity||0} confirmed paid of ${x.target_quantity} · closes ${day(x.closing_date)} · est. arrival ${esc(x.estimated_arrival||'TBC')}</small><p>${esc(x.description||'')}</p><ul>${specs(x.specifications)}</ul>
   ${open?`<select id="sz">${opts(x.sizes)}</select><select id="co">${opts(x.colors)}</select><input id="qt" type="number" min="1" max="${x.max_per_customer||999}" value="1"><button class="btn" id="go">Join campaign</button>`:`<p class="badge warn">Campaign ${esc(x.status)}</p>`}<p id="jm"></p>`);
   if(open)$('#go').onclick=()=>{const n=Math.max(1,+$('#qt').value||1);place({order_type:'group_buy',campaign_id:x.id,item_title:x.title,selected_size:$('#sz').value||null,selected_color:$('#co').value||null,quantity:n,unit_price_usd:x.final_price_usd,total_price_usd:+(x.final_price_usd*n).toFixed(2)},$('#jm'))}}
  if(p){const x=(await prods()).find(k=>k.id===p.dataset.p);
-  sheet(`<h2>${esc(x.name)}</h2>${(x.images||[]).slice(0,3).map(i=>`<img src="${esc(src(i))}" ${OE} style="width:100%;border-radius:12px;margin:4px 0">`).join('')}<span class="badge stock">READY STOCK IN HARARE</span><div class="price">${usd(x.final_price_usd)}</div>
+  sheet(`<h2>${esc(x.name)}</h2>${pics(x).slice(0,3).map(i=>`<img src="${esc(i)}" ${OE} style="width:100%;border-radius:12px;margin:4px 0">`).join('')}<span class="badge stock">READY STOCK IN HARARE</span><div class="price">${usd(x.final_price_usd)}</div>
   <p>${x.stock_quantity>0?x.stock_quantity+' available':'Out of stock'}${stale?' (saved data – may be out of date)':''}</p><p>${esc(x.description||'')}</p><ul>${specs(x.specifications)}</ul>
   ${x.stock_quantity>0?`<select id="sz">${opts(x.sizes)}</select><select id="co">${opts(x.colors)}</select><input id="qt" type="number" min="1" max="${x.stock_quantity}" value="1"><button class="btn" id="go">Order</button>`:''}<p id="jm"></p>`);
   if(x.stock_quantity>0)$('#go').onclick=()=>{const n=Math.min(x.stock_quantity,Math.max(1,+$('#qt').value||1));place({order_type:'local_stock',product_id:x.id,item_title:x.name,selected_size:$('#sz').value||null,selected_color:$('#co').value||null,quantity:n,unit_price_usd:x.final_price_usd,total_price_usd:+(x.final_price_usd*n).toFixed(2)},$('#jm'))}}});
@@ -174,9 +178,9 @@ $('#daisyFab').onclick=()=>{$('#chat').hidden=false;if(!$('#msgs').children.leng
 $('#chatClose').onclick=()=>$('#chat').hidden=true;$('#waLink').href=CONFIG.WHATSAPP;
 $('#chatForm').onsubmit=async e=>{e.preventDefault();const t=$('#chatIn').value.trim();if(!t)return;$('#chatIn').value='';add('u',t);
  if(!navigator.onLine)return add('b','You are offline. Please reconnect, or use WhatsApp.');
- try{if(CONFIG.AI_URL){const s=(await sb.auth.getSession()).data.session;
-   const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json',apikey:CONFIG.SUPABASE_ANON_KEY,Authorization:'Bearer '+(s?.access_token||CONFIG.SUPABASE_ANON_KEY)},body:JSON.stringify({message:t,messages:[{role:'user',content:t}]})});
+ try{if(CONFIG.AI_URL){
+   const r=await fetch(CONFIG.AI_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({tool:'ideas',message:t,messages:[{role:'user',content:t}]})});
    if(r.ok){const j=await r.json();const x=j.reply||j.message||j.content;if(x)return add('b',x)}}
-  addH('b',await local(t))}catch(err){console.error(err);add('b','Sorry, something went wrong. Please use WhatsApp for help.')}};
+  addH('b',await local(t))}catch(err){console.error(err);addH('b',await local(t))}};
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
 route();
