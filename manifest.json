@@ -1,8 +1,9 @@
 {
  "name": "House of Daisy",
  "short_name": "Daisy",
- "start_url": "/",
- "scope": "/",
+ "id": "./",
+ "start_url": "./",
+ "scope": "./",
  "display": "standalone",
  "background_color": "#F7F3EA",
  "theme_color": "#123C32",
